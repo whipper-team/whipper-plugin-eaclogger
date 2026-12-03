@@ -165,7 +165,9 @@ class EacLogger(result.Logger):
             if not t.filename:
                 continue
             track_lines, ARDB_entry, ARDB_match = self.trackLog(t)
-            self._errors = self._errors or getattr(t, 'hasErrors', False)
+            self._errors = (self._errors or
+                            getattr(t, 'hasErrors', False) or
+                            getattr(t, 'skipped', False))
             self._inARDatabase += int(ARDB_entry)
             self._accuratelyRipped += int(ARDB_match)
             lines.extend(track_lines)
@@ -197,7 +199,7 @@ class EacLogger(result.Logger):
                 lines.append("All tracks accurately ripped")
         lines.append("")
 
-        # Set when cdparanoia reported skips, scratches or read errors
+        # Set when a track had lost data (cdparanoia skips) or failed to rip
         if self._errors:
             lines.append("There were errors")
         else:
@@ -322,7 +324,9 @@ class EacLogger(result.Logger):
                          )
 
         # EAC emits zero warnings even when a CRC mismatch occurs
-        if getattr(trackResult, 'hasErrors', False):
+        if getattr(trackResult, 'skipped', False):
+            lines.append("     Track not ripped (skipped)")
+        elif getattr(trackResult, 'hasErrors', False):
             lines.append("     Copy finished")
         elif trackResult.testcrc == trackResult.copycrc:
             lines.append("     Copy OK")
