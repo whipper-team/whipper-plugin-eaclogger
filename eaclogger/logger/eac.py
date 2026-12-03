@@ -39,6 +39,11 @@ class EacLogger(result.Logger):
         h = frames / common.FRAMES_PER_SECOND / 60 / 60
         return "%2d:%02d:%02d.%02d" % (h, m, s, f)
 
+    def _secondsToHMS(self, seconds):
+        """Returns EAC style h:mm:ss representation of seconds"""
+        return "%d:%02d:%02d" % (seconds // 3600, seconds // 60 % 60,
+                                 seconds % 60)
+
     def log(self, ripResult, epoch=time.time()):
         """Returns big str: logfile joined text lines"""
 
@@ -160,6 +165,7 @@ class EacLogger(result.Logger):
             if not t.filename:
                 continue
             track_lines, ARDB_entry, ARDB_match = self.trackLog(t)
+            self._errors = self._errors or getattr(t, 'hasErrors', False)
             self._inARDatabase += int(ARDB_entry)
             self._accuratelyRipped += int(ARDB_match)
             lines.extend(track_lines)
@@ -191,8 +197,7 @@ class EacLogger(result.Logger):
                 lines.append("All tracks accurately ripped")
         lines.append("")
 
-        # FIXME: ATM this will always pick else
-        # When does EAC report errors? (only on abort?)
+        # Set when cdparanoia reported skips, scratches or read errors
         if self._errors:
             lines.append("There were errors")
         else:
@@ -236,6 +241,16 @@ class EacLogger(result.Logger):
         if pregap:
             lines.append("     Pre-gap length  %s" % self._framesToHMSF(
                 pregap))
+            lines.append("")
+
+        # Suspicious positions (one-second windows, as in EAC)
+        seconds = sorted(set(
+            int(f) // common.FRAMES_PER_SECOND
+            for f in getattr(trackResult, 'suspiciousFrames', ())))
+        for sec in seconds:
+            lines.append("     Suspicious position %s - %s" % (
+                self._secondsToHMS(sec), self._secondsToHMS(sec + 1)))
+        if seconds:
             lines.append("")
 
         # Peak level
@@ -307,6 +322,8 @@ class EacLogger(result.Logger):
                          )
 
         # EAC emits zero warnings even when a CRC mismatch occurs
-        if trackResult.testcrc == trackResult.copycrc:
+        if getattr(trackResult, 'hasErrors', False):
+            lines.append("     Copy finished")
+        elif trackResult.testcrc == trackResult.copycrc:
             lines.append("     Copy OK")
         return lines, bool(ARDB_entry), bool(ARDB_match)
